@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Attention Seeker - Neurofeedback Space Game</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #0a0f1e 0%, #0a1a2a 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Orbitron', monospace;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 32px;
+            padding: 20px;
+            backdrop-filter: blur(4px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(0, 255, 255, 0.2);
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 20px;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.3);
+            cursor: none;
+        }
+
+        .dashboard {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 20px;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .stats {
+            background: #0f172ad9;
+            backdrop-filter: blur(8px);
+            padding: 8px 20px;
+            border-radius: 60px;
+            font-family: monospace;
+            font-weight: bold;
+            display: flex;
+            gap: 25px;
+            border: 1px solid cyan;
+            box-shadow: 0 0 8px cyan;
+        }
+
+        .stat {
+            color: #0ff;
+            text-shadow: 0 0 5px #0ff;
+        }
+
+        .stat span {
+            color: white;
+            font-size: 1.4rem;
+            margin-left: 8px;
+        }
+
+        button {
+            background: #1e2a3a;
+            border: 2px solid #0ff;
+            color: #0ff;
+            font-weight: bold;
+            padding: 8px 20px;
+            border-radius: 60px;
+            font-family: monospace;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: 0.2s;
+            box-shadow: 0 0 5px rgba(0,255,255,0.3);
+        }
+
+        button:hover {
+            background: #0ff;
+            color: #000;
+            box-shadow: 0 0 20px cyan;
+            transform: scale(1.02);
+        }
+
+        .threshold-panel {
+            background: #0f172ad9;
+            padding: 10px 20px;
+            border-radius: 40px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            backdrop-filter: blur(4px);
+            border: 1px solid #0ff;
+        }
+
+        .threshold-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #0ff;
+            font-size: 0.8rem;
+            font-family: monospace;
+        }
+
+        input {
+            width: 70px;
+            background: #000000aa;
+            border: 1px solid cyan;
+            color: cyan;
+            border-radius: 20px;
+            padding: 4px 8px;
+            font-family: monospace;
+        }
+
+        .status {
+            color: #ffaa44;
+            font-weight: bold;
+            background: #00000099;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="1000" height="600"></canvas>
+
+        <div class="dashboard">
+            <div class="stats">
+                <div class="stat">💥 SCORE: <span id="scoreValue">0</span></div>
+                <div class="stat">❤️ LIVES: <span id="livesValue">3</span></div>
+                <div class="stat">🧠 BETA: <span id="betaValue">0.00</span></div>
+            </div>
+            <button id="connectBtn">🔌 CONNECT NPG</button>
+            <div class="status" id="statusText">⚡ DISCONNECTED</div>
+        </div>
+
+        <div class="threshold-panel">
+            <div class="threshold-item">🎯 LASER THRESH: <input type="number" id="betaThresh" step="0.05" value="0.40"></div>
+            <div class="threshold-item">⬅️ LEFT EMG: <input type="number" id="leftThresh" step="0.02" value="0.25"></div>
+            <div class="threshold-item">➡️ RIGHT EMG: <input type="number" id="rightThresh" step="0.02" value="0.25"></div>
+        </div>
+        <div style="text-align: center; margin-top: 12px; font-size: 12px; color: #88aaff; font-family: monospace;">
+            🧠 FOCUS = LASER &nbsp;&nbsp;|&nbsp;&nbsp; 💪 FLEX LEFT / RIGHT = MOVE
+        </div>
+    </div>
+</div>
+
+<script>
+    // ------------------- GAME VARIABLES -------------------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Ship
+    let ship = {
+        x: canvas.width/2,
+        y: canvas.height - 80,
+        width: 32,
+        height: 32
+    };
+
+    // Asteroids
+    let asteroids = [];
+    let score = 0;
+    let lives = 3;
+    let invincibleFrames = 0;
+    let gameOver = false;
+
+    // Laser
+    let lasers = [];
+    let laserCooldown = 0;
+
+    // BCI Variables
+    let betaPower = 0.0;
+    let leftEmg = 0.0;
+    let rightEmg = 0.0;
+    let isConnected = false;
+    let characteristic = null;
+
+    // DOM elements
+    const scoreSpan = document.getElementById('scoreValue');
+    const livesSpan = document.getElementById('livesValue');
+    const betaSpan = document.getElementById('betaValue');
+    const connectBtn = document.getElementById('connectBtn');
+    const statusSpan = document.getElementById('statusText');
+
+    // Thresholds
+    let betaThreshold = 0.40;
+    let leftThreshold = 0.25;
+    let rightThreshold = 0.25;
+
+    const betaInput = document.getElementById('betaThresh');
+    const leftInput = document.getElementById('leftThresh');
+    const rightInput = document.getElementById('rightThresh');
+
+    betaInput.addEventListener('input', () => betaThreshold = parseFloat(betaInput.value));
+    leftInput.addEventListener('input', () => leftThreshold = parseFloat(leftInput.value));
+    rightInput.addEventListener('input', () => rightThreshold = parseFloat(rightInput.value));
+
+    // ---------- HELPER: GENERATE ASTEROID ----------
+    function spawnAsteroid() {
+        let size = 25 + Math.random() * 20;
+        asteroids.push({
+            x: Math.random() * (canvas.width - size),
+            y: -size,
+            width: size,
+            height: size,
+            speed: 2 + Math.random() * 3
+        });
+    }
+
+    // ---------- UPDATE GAME ----------
+    function updateGame() {
+        if (gameOver) return;
+
+        // Laser cooldown
+        if (laserCooldown > 0) laserCooldown--;
+
+        // 1. LASER: Focus (Beta) above threshold
+        if (betaPower >= betaThreshold && laserCooldown === 0 && isConnected) {
+            lasers.push({
+                x: ship.x + ship.width/2 - 3,
+                y: ship.y - 10,
+                width: 6,
+                height: 20,
+                active: true
+            });
+            laserCooldown = 12;  // fire rate control
+        }
+
+        // 2. MOVE SHIP based on EMG
+        let moveSpeed = 8;
+        if (leftEmg >= leftThreshold && isConnected) {
+            ship.x -= moveSpeed;
+        }
+        if (rightEmg >= rightThreshold && isConnected) {
+            ship.x += moveSpeed;
+        }
+
+        // Boundaries
+        if (ship.x < 10) ship.x = 10;
+        if (ship.x + ship.width > canvas.width - 10) ship.x = canvas.width - ship.width - 10;
+
+        // 3. Move Lasers & Collision
+        for (let i=0; i<lasers.length; i++) {
+            lasers[i].y -= 7;
+            if (lasers[i].y + lasers[i].height < 0) {
+                lasers.splice(i,1);
+                i--;
+                continue;
+            }
+            let hit = false;
+            for (let j=0; j<asteroids.length; j++) {
+                let a = asteroids[j];
+                if (lasers[i].x < a.x+a.width && lasers[i].x+lasers[i].width > a.x &&
+                    lasers[i].y < a.y+a.height && lasers[i].y+lasers[i].height > a.y) {
+                    asteroids.splice(j,1);
+                    hit = true;
+                    score += 10;
+                    scoreSpan.innerText = score;
+                    break;
+                }
+            }
+            if (hit) {
+                lasers.splice(i,1);
+                i--;
+            }
+        }
+
+        // 4. Move Asteroids + Collision with Ship
+        for (let i=0; i<asteroids.length; i++) {
+            asteroids[i].y += asteroids[i].speed;
+            if (asteroids[i].y > canvas.height + 100) {
+                asteroids.splice(i,1);
+                i--;
+                continue;
+            }
+            // collision
+            if (!gameOver && invincibleFrames <= 0 &&
+                ship.x < asteroids[i].x+asteroids[i].width && ship.x+ship.width > asteroids[i].x &&
+                ship.y < asteroids[i].y+asteroids[i].height && ship.y+ship.height > asteroids[i].y) {
+                lives--;
+                livesSpan.innerText = lives;
+                invincibleFrames = 45;  // i-frames
+                asteroids.splice(i,1);
+                if (lives <= 0) {
+                    gameOver = true;
+                }
+                break;
+            }
+        }
+
+        if (invincibleFrames > 0) invincibleFrames--;
+
+        // Spawn asteroids periodically
+        if (Math.random() < 0.018 && asteroids.length < 12) {
+            spawnAsteroid();
+        }
+    }
+
+    // ---------- DRAW EVERYTHING ----------
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Stars
+        for(let i=0;i<200;i++) {
+            if(i%2 === 0) continue;
+            ctx.fillStyle = `rgba(255,255,200,${Math.random()*0.5+0.2})`;
+            ctx.fillRect( (i*131)%canvas.width, (i*97)%canvas.height, 2,2);
+        }
+
+        // Ship (with invincibility blink)
+        if (invincibleFrames > 0 && (Math.floor(Date.now()/50)%3 === 0)) {
+            ctx.fillStyle = "#ffaa88";
+        } else {
+            ctx.fillStyle = "#3ec1d3";
+        }
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = "#0ff";
+        ctx.beginPath();
+        ctx.moveTo(ship.x+ship.width/2, ship.y);
+        ctx.lineTo(ship.x+ship.width-8, ship.y+ship.height);
+        ctx.lineTo(ship.x+8, ship.y+ship.height);
+        ctx.fill();
+        ctx.fillStyle = "#ffb347";
+        ctx.beginPath();
+        ctx.rect(ship.x+12, ship.y-6, 8, 12);
+        ctx.fill();
+        
+        // Lasers
+        ctx.fillStyle = "#ff4444";
+        ctx.shadowColor = "#f00";
+        for(let l of lasers) {
+            ctx.fillRect(l.x, l.y, l.width, l.height);
+        }
+
+        // Asteroids
+        ctx.fillStyle = "#8b5a2b";
+        ctx.shadowColor = "#442200";
+        for(let a of asteroids) {
+            ctx.beginPath();
+            ctx.ellipse(a.x+a.width/2, a.y+a.height/2, a.width/2, a.height/2, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#c97e3a";
+            ctx.beginPath();
+            ctx.ellipse(a.x+a.width/3, a.y+a.height/3, a.width/6, a.height/6, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#8b5a2b";
+        }
+
+        // Game Over
+        if (gameOver) {
+            ctx.font = "bold 38px 'Orbitron'";
+            ctx.fillStyle = "#ff3366";
+            ctx.shadowBlur = 0;
+            ctx.fillText("💀 GAME OVER 💀", canvas.width/2-160, canvas.height/2);
+        }
+
+        ctx.shadowBlur = 0;
+        // BCI live meter
+        ctx.fillStyle = "#0ff3";
+        ctx.fillRect(20, 20, 200, 20);
+        ctx.fillStyle = "#0ff";
+        ctx.fillRect(20, 20, 200 * Math.min(1, betaPower / 1.2), 20);
+        ctx.fillStyle = "white";
+        ctx.font = "12px monospace";
+        ctx.fillText(`FOCUS: ${betaPower.toFixed(2)}`, 25, 35);
+    }
+
+    // ---------- GAME LOOP ----------
+    function gameLoop() {
+        updateGame();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // ---------- BLE CONNECTION + PARSING ----------
+    async function connectNPG() {
+        if (!navigator.bluetooth) {
+            alert("Web Bluetooth not supported. Use Chrome on desktop/laptop.");
+            return;
+        }
+
+        try {
+            const device = await navigator.bluetooth.requestDevice({
+                filters: [{ namePrefix: "NPG" }],
+                optionalServices: ['0000ff10-0000-1000-8000-00805f9b34fb']
+            });
+
+            const server = await device.gatt.connect();
+            const service = await server.getPrimaryService('0000ff10-0000-1000-8000-00805f9b34fb');
+            characteristic = await service.getCharacteristic('0000ff11-0000-1000-8000-00805f9b34fb');
+            await characteristic.startNotifications();
+
+            characteristic.addEventListener('characteristicvaluechanged', handleData);
+            isConnected = true;
+            statusSpan.innerText = "✅ CONNECTED";
+            statusSpan.style.color = "#aaffaa";
+            connectBtn.innerText = "🔌 CONNECTED";
+        } catch (err) {
+            console.error(err);
+            alert("Connection failed: " + err.message);
+            isConnected = false;
+            statusSpan.innerText = "❌ FAILED";
+        }
+    }
+
+    // Parse binary data from NPG Lite (3 channels)
+    function handleData(event) {
+        const value = event.target.value;
+        const bytes = new Uint8Array(value.buffer);
+        if (bytes.length < 18) return;
+
+        // Format: 2 bytes per channel (int16 little endian) × 3 channels
+        let ch1 = (bytes[1] << 8) | bytes[0];
+        let ch2 = (bytes[3] << 8) | bytes[2];
+        let ch3 = (bytes[5] << 8) | bytes[4];
+        
+        if (ch1 > 32767) ch1 -= 65536;
+        if (ch2 > 32767) ch2 -= 65536;
+        if (ch3 > 32767) ch3 -= 65536;
+        
+        // Normalize to approx 0-1 range (empirical mapping)
+        let beta = Math.abs(ch1) / 2000.0;
+        let left = Math.abs(ch2) / 1800.0;
+        let right = Math.abs(ch3) / 1800.0;
+        
+        beta = Math.min(1.2, beta);
+        left = Math.min(1.0, left);
+        right = Math.min(1.0, right);
+        
+        betaPower = beta;
+        leftEmg = left;
+        rightEmg = right;
+        
+        betaSpan.innerText = betaPower.toFixed(2);
+    }
+
+    connectBtn.addEventListener('click', () => {
+        if (!isConnected) connectNPG();
+    });
+
+    // INIT
+    for(let i=0; i<3; i++) spawnAsteroid();
+    setInterval(() => { if(!gameOver && asteroids.length<10) spawnAsteroid(); }, 1800);
+    gameLoop();
+</script>
+</body>
+</html>
