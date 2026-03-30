@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attention Seeker — Neurofeedback Space Game</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg: #03060f;
+    --panel: rgba(0,20,50,0.85);
+    --border: rgba(0,200,255,0.25);
+    --accent: #00c8ff;
+    --accent2: #ff4d6a;
+    --accent3: #7fff00;
+    --glow: 0 0 18px rgba(0,200,255,0.55);
+    --glow2: 0 0 18px rgba(255,77,106,0.6);
+    --text: #cce8ff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* ── STARFIELD ── */
+  #starfield {
+    position: fixed; inset: 0; z-index: 0;
+    pointer-events: none;
+  }
+
+  /* ── GAME CANVAS ── */
+  #gameCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    z-index: 1;
+    display: block;
+  }
+
+  /* ── HUD ── */
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 14px 20px;
+    pointer-events: none;
+  }
+
+  .hud-block {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    min-width: 140px;
+    backdrop-filter: blur(8px);
+  }
+
+  .hud-label {
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: rgba(200,230,255,0.5);
+    margin-bottom: 4px;
+  }
+
+  .hud-value {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent);
+    text-shadow: var(--glow);
+  }
+
+  .hud-value.danger { color: var(--accent2); text-shadow: var(--glow2); }
+  .hud-value.ok { color: var(--accent3); }
+
+  /* Signal bars */
+  .sig-bars {
+    display: flex; gap: 3px; align-items: flex-end; height: 28px; margin-top: 2px;
+  }
+  .sig-bar {
+    width: 8px; border-radius: 2px 2px 0 0;
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+    transition: height 0.08s ease;
+  }
+  .sig-bar.emg { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+  .sig-bar.emg2 { background: #b06fff; box-shadow: 0 0 6px #b06fff; }
+
+  /* Focus meter */
+  #focusMeterWrap {
+    width: 140px;
+  }
+  #focusMeter {
+    height: 8px;
+    background: rgba(0,200,255,0.15);
+    border-radius: 4px;
+    margin-top: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  #focusFill {
+    height: 100%;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #0044ff, #00c8ff, #7fff00);
+    transition: width 0.1s ease;
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  /* Center title HUD */
+  #hudCenter {
+    text-align: center;
+    pointer-events: none;
+  }
+  #scoreVal {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 28px;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 0 20px var(--accent);
+  }
+  #waveLabel {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: rgba(200,230,255,0.45);
+  }
+
+  /* ── SCREENS ── */
+  .screen {
+    position: fixed; inset: 0;
+    z-index: 20;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 40%, rgba(0,30,80,0.92) 0%, rgba(3,6,15,0.97) 100%);
+    backdrop-filter: blur(4px);
+  }
+
+  .screen.hidden { display: none; }
+
+  .game-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(28px, 5vw, 56px);
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: #fff;
+    text-shadow: 0 0 30px var(--accent), 0 0 60px rgba(0,200,255,0.4);
+    margin-bottom: 6px;
+  }
+
+  .subtitle {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    opacity: 0.7;
+    margin-bottom: 50px;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px 32px;
+    margin-bottom: 20px;
+    width: min(480px, 90vw);
+    backdrop-filter: blur(12px);
+  }
+
+  .card-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    margin-bottom: 16px;
+    text-transform: uppercase;
+  }
+
+  .control-row {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+
+  .key {
+    background: rgba(0,200,255,0.12);
+    border: 1px solid var(--accent);
+    border-radius: 5px;
+    padding: 3px 10px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    color: var(--accent);
+    min-width: 60px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .key.emg { border-color: var(--accent2); color: var(--accent2); background: rgba(255,77,106,0.1); }
+  .key.emg2 { border-color: #b06fff; color: #b06fff; background: rgba(176,111,255,0.1); }
+
+  .btn {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    padding: 14px 40px;
+    border-radius: 8px;
+    border: 2px solid var(--accent);
+    background: rgba(0,200,255,0.1);
+    color: var(--accent);
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    pointer-events: all;
+    box-shadow: var(--glow);
+  }
+  .btn:hover {
+    background: rgba(0,200,255,0.25);
+    box-shadow: 0 0 30px rgba(0,200,255,0.7);
+    transform: translateY(-1px);
+  }
+  .btn:active { transform: translateY(0); }
+  .btn.secondary {
+    border-color: rgba(0,200,255,0.35);
+    color: rgba(200,230,255,0.6);
+    box-shadow: none;
+    font-size: 11px;
+    padding: 10px 28px;
+    margin-top: 8px;
+  }
+  .btn.secondary:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: var(--glow);
+    background: rgba(0,200,255,0.08);
+  }
+
+  #bleStatus {
+    font-size: 11px;
+    letter-spacing: 1px;
+    margin-bottom: 16px;
+    color: rgba(200,230,255,0.5);
+    text-align: center;
+    min-height: 18px;
+  }
+  #bleStatus.connected { color: var(--accent3); }
+  #bleStatus.error { color: var(--accent2); }
+
+  /* threshold sliders */
+  .slider-row {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+  }
+  .slider-label { font-size: 11px; width: 120px; color: rgba(200,230,255,0.7); }
+  input[type=range] {
+    flex: 1;
+    accent-color: var(--accent);
+    height: 3px;
+  }
+  .slider-val {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    color: var(--accent);
+    width: 40px;
+    text-align: right;
+  }
+
+  /* game over */
+  #finalScore {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 64px;
+    font-weight: 900;
+    color: var(--accent);
+    text-shadow: var(--glow);
+    margin: 10px 0 4px;
+  }
+  #finalLabel { font-size: 11px; letter-spacing: 3px; color: rgba(200,230,255,0.45); margin-bottom: 30px; }
+
+  /* laser flash */
+  #laserFlash {
+    position: fixed; inset: 0; z-index: 5;
+    background: rgba(0,200,255,0.08);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.05s;
+  }
+
+  /* focus ring on ship */
+  #focusRing {
+    position: fixed;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    pointer-events: none;
+    z-index: 4;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  /* notification */
+  #notify {
+    position: fixed;
+    top: 80px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 15;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    letter-spacing: 3px;
+    color: var(--accent3);
+    text-shadow: 0 0 12px var(--accent3);
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+  }
+
+  /* lives */
+  .lives-wrap { display: flex; gap: 5px; margin-top: 4px; }
+  .life-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent2);
+    box-shadow: 0 0 6px var(--accent2);
+  }
+  .life-dot.lost { background: rgba(255,77,106,0.15); box-shadow: none; border: 1px solid rgba(255,77,106,0.3); }
+</style>
+</head>
+<body>
+
+<canvas id="starfield"></canvas>
+<canvas id="gameCanvas"></canvas>
+
+<div id="laserFlash"></div>
+<div id="focusRing"></div>
+<div id="notify">LEVEL UP!</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <!-- EEG -->
+  <div class="hud-block">
+    <div class="hud-label">Beta / Focus</div>
+    <div id="betaPct" class="hud-value">0%</div>
+    <div id="focusMeter"><div id="focusFill" style="width:0%"></div></div>
+  </div>
+  <!-- Score -->
+  <div class="hud-block hudCenter" id="hudCenter" style="text-align:center">
+    <div class="hud-label">Score</div>
+    <div id="scoreVal" class="hud-value">0</div>
+    <div class="lives-wrap" id="livesWrap" style="justify-content:center"></div>
+  </div>
+  <!-- EMG -->
+  <div class="hud-block">
+    <div class="hud-label">Muscle Signals</div>
+    <div class="sig-bars" id="sigBars">
+      <div class="sig-bar emg" id="bar0" style="height:4px"></div>
+      <div class="sig-bar emg" id="bar1" style="height:4px"></div>
+      <div class="sig-bar emg" id="bar2" style="height:4px"></div>
+      <div style="width:6px"></div>
+      <div class="sig-bar emg2" id="bar3" style="height:4px"></div>
+      <div class="sig-bar emg2" id="bar4" style="height:4px"></div>
+      <div class="sig-bar emg2" id="bar5" style="height:4px"></div>
+    </div>
+    <div style="font-size:9px;margin-top:5px;display:flex;gap:10px">
+      <span id="leftLabel" style="color:var(--accent2)">L: --</span>
+      <span id="rightLabel" style="color:#b06fff">R: --</span>
+    </div>
+  </div>
+</div>
+
+<!-- LANDING SCREEN -->
+<div class="screen" id="landingScreen">
+  <div class="game-title">ATTENTION SEEKER</div>
+  <div class="subtitle">NEUROFEEDBACK SPACE GAME</div>
+
+  <div class="card">
+    <div class="card-title">Mission Controls</div>
+    <div class="control-row"><span class="key" style="background:rgba(0,200,255,0.18)">🧠 FOCUS</span><span>Fire lasers — raise beta waves above threshold</span></div>
+    <div class="control-row"><span class="key emg">LEFT ARM</span><span>Move spaceship left</span></div>
+    <div class="control-row"><span class="key emg2">RIGHT ARM</span><span>Move spaceship right</span></div>
+    <div class="control-row"><span class="key" style="min-width:60px;text-align:center">AUTO</span><span>Ship moves forward through asteroid field</span></div>
+    <div style="margin-top:6px;font-size:10px;color:rgba(200,230,255,0.35);letter-spacing:1px">Keyboard fallback: A/D or ← → to move | SPACE to simulate focus</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Threshold Calibration</div>
+    <div class="slider-row">
+      <span class="slider-label">Beta Threshold</span>
+      <input type="range" id="betaThresh" min="1" max="40" value="10">
+      <span class="slider-val" id="betaThreshVal">10%</span>
+    </div>
+    <div class="slider-row">
+      <span class="slider-label" style="color:var(--accent2)">Left EMG</span>
+      <input type="range" id="emgLThresh" min="100" max="2000" value="500">
+      <span class="slider-val" id="emgLVal">500</span>
+    </div>
+    <div class="slider-row">
+      <span class="slider-label" style="color:#b06fff">Right EMG</span>
+      <input type="range" id="emgRThresh" min="100" max="2000" value="500">
+      <span class="slider-val" id="emgRVal">500</span>
+    </div>
+  </div>
+
+  <div id="bleStatus">NPG Lite not connected — using keyboard fallback</div>
+  <button class="btn" id="connectBtn" onclick="connectBLE()">Connect NPG Lite</button>
+  <button class="btn secondary" id="startBtn" onclick="startGame()">Play with Keyboard</button>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div class="screen hidden" id="gameOverScreen">
+  <div class="game-title" style="font-size:36px">GAME OVER</div>
+  <div id="finalLabel">FINAL SCORE</div>
+  <div id="finalScore">0</div>
+  <button class="btn" onclick="restartGame()" style="margin-bottom:12px">Try Again</button>
+  <button class="btn secondary" onclick="showLanding()">Main Menu</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  STARFIELD
+// ══════════════════════════════════════════════
+const sfCanvas = document.getElementById('starfield');
+const sfCtx = sfCanvas.getContext('2d');
+let stars = [];
+
+function initStars() {
+  sfCanvas.width = window.innerWidth;
+  sfCanvas.height = window.innerHeight;
+  stars = Array.from({length: 220}, () => ({
+    x: Math.random() * sfCanvas.width,
+    y: Math.random() * sfCanvas.height,
+    r: Math.random() * 1.5 + 0.2,
+    speed: Math.random() * 0.6 + 0.1,
+    alpha: Math.random() * 0.7 + 0.2
+  }));
+}
+
+function drawStars(speed = 1) {
+  sfCtx.clearRect(0, 0, sfCanvas.width, sfCanvas.height);
+  for (const s of stars) {
+    sfCtx.globalAlpha = s.alpha;
+    sfCtx.fillStyle = '#fff';
+    sfCtx.beginPath();
+    sfCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    sfCtx.fill();
+    s.y += s.speed * speed;
+    if (s.y > sfCanvas.height) { s.y = 0; s.x = Math.random() * sfCanvas.width; }
+  }
+  sfCtx.globalAlpha = 1;
+}
+
+// ══════════════════════════════════════════════
+//  BLE / NPG LITE
+// ══════════════════════════════════════════════
+const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
+const DATA_CHAR_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
+const CONTROL_CHAR_UUID = '0000ff01-0000-1000-8000-00805f9b34fb';
+
+let bleDevice = null, dataChar = null, controlChar = null;
+let bleConnected = false;
+
+// Signal state
+const SAMP_RATE = 500; // Hz
+const NUM_CH = 3;
+const BLOCK = 10;
+
+// Rolling buffers for FFT (2s of EEG = 1000 samples)
+const EEG_BUF = 1024;
+let eegBuffer = new Float32Array(EEG_BUF);
+let eegIdx = 0;
+
+// EMG envelope
+let emgEnvL = 0, emgEnvR = 0;
+const EMG_DECAY = 0.92;
+
+// Beta power %
+let betaPower = 0;
+
+// Thresholds (updated from sliders)
+let betaThreshold = 10;
+let emgThreshL = 500, emgThreshR = 500;
+
+// Input state
+let focused = false, moveLeft = false, moveRight = false;
+
+function parseBLEPacket(dataView) {
+  // Format: BLOCK_COUNT samples, each = counter(1) + ch0(2) + ch1(2) + ch2(2) = 7 bytes
+  const SAMPLE_LEN = 1 + NUM_CH * 2;
+  const totalBytes = dataView.byteLength;
+  const numSamples = Math.floor(totalBytes / SAMPLE_LEN);
+
+  for (let i = 0; i < numSamples; i++) {
+    const off = i * SAMPLE_LEN;
+    // counter byte (off+0)
+    const ch0 = dataView.getInt16(off + 1, true);  // EEG (Fp1)
+    const ch1 = dataView.getInt16(off + 3, true);  // EMG Left
+    const ch2 = dataView.getInt16(off + 5, true);  // EMG Right
+
+    // Push EEG into rolling buffer
+    eegBuffer[eegIdx % EEG_BUF] = ch0;
+    eegIdx++;
+
+    // EMG envelope detection
+    const absL = Math.abs(ch1);
+    const absR = Math.abs(ch2);
+    emgEnvL = Math.max(absL, emgEnvL * EMG_DECAY);
+    emgEnvR = Math.max(absR, emgEnvR * EMG_DECAY);
+  }
+
+  // Compute beta power every block
+  betaPower = computeBetaPower();
+
+  // Update game controls from bio signals
+  focused = betaPower >= betaThreshold;
+  moveLeft = emgEnvL >= emgThreshL;
+  moveRight = emgEnvR >= emgThreshR;
+}
+
+// Simple FFT-based beta power (12-30 Hz) estimation
+function computeBetaPower() {
+  // Use latest 512 samples
+  const N = 512;
+  const buf = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    buf[i] = eegBuffer[(eegIdx - N + i + EEG_BUF) % EEG_BUF];
+  }
+
+  // Apply Hanning window
+  for (let i = 0; i < N; i++) {
+    buf[i] *= 0.5 * (1 - Math.cos(2 * Math.PI * i / (N - 1)));
+  }
+
+  // DFT (only compute bins we need: 12-30 Hz)
+  const freqRes = SAMP_RATE / N;
+  const betaLow = Math.floor(12 / freqRes);
+  const betaHigh = Math.ceil(30 / freqRes);
+  const totalLow = Math.floor(1 / freqRes);
+  const totalHigh = Math.ceil(50 / freqRes);
+
+  let betaSum = 0, totalSum = 0;
+
+  for (let k = totalLow; k <= totalHigh; k++) {
+    let re = 0, im = 0;
+    for (let n = 0; n < N; n++) {
+      const angle = 2 * Math.PI * k * n / N;
+      re += buf[n] * Math.cos(angle);
+      im -= buf[n] * Math.sin(angle);
+    }
+    const power = (re * re + im * im) / N;
+    if (k >= betaLow && k <= betaHigh) betaSum += power;
+    totalSum += power;
+  }
+
+  if (totalSum === 0) return 0;
+  return Math.round((betaSum / totalSum) * 100);
+}
+
+async function connectBLE() {
+  const btn = document.getElementById('connectBtn');
+  const status = document.getElementById('bleStatus');
+
+  if (!navigator.bluetooth) {
+    status.textContent = 'Web Bluetooth not supported. Use Chrome/Edge.';
+    status.className = 'error';
+    return;
+  }
+
+  try {
+    btn.textContent = 'Scanning...';
+    status.textContent = 'Looking for NPG Lite...';
+    status.className = '';
+
+    bleDevice = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'NPG-Lite' }],
+      optionalServices: [SERVICE_UUID]
+    });
+
+    bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
+
+    const server = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    dataChar = await service.getCharacteristic(DATA_CHAR_UUID);
+
+    try {
+      controlChar = await service.getCharacteristic(CONTROL_CHAR_UUID);
+      // Send START command
+      await controlChar.writeValue(new Uint8Array([0x01]));
+    } catch(e) { /* control char optional */ }
+
+    await dataChar.startNotifications();
+    dataChar.addEventListener('characteristicvaluechanged', e => {
+      parseBLEPacket(e.target.value);
+    });
+
+    bleConnected = true;
+    status.textContent = `✓ Connected: ${bleDevice.name}`;
+    status.className = 'connected';
+    btn.textContent = 'Connected ✓';
+    btn.style.borderColor = 'var(--accent3)';
+    btn.style.color = 'var(--accent3)';
+    document.getElementById('startBtn').textContent = 'Start with NPG Lite';
+  } catch (err) {
+    status.textContent = `Connection failed: ${err.message}`;
+    status.className = 'error';
+    btn.textContent = 'Connect NPG Lite';
+  }
+}
+
+function onBLEDisconnected() {
+  bleConnected = false;
+  document.getElementById('bleStatus').textContent = 'NPG Lite disconnected';
+  document.getElementById('bleStatus').className = 'error';
+}
+
+// ══════════════════════════════════════════════
+//  KEYBOARD FALLBACK
+// ══════════════════════════════════════════════
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['ArrowLeft','ArrowRight','KeyA','KeyD','Space'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+function getKeyboardInput() {
+  if (!bleConnected) {
+    moveLeft = keys['ArrowLeft'] || keys['KeyA'];
+    moveRight = keys['ArrowRight'] || keys['KeyD'];
+    focused = keys['Space'];
+  }
+}
+
+// ══════════════════════════════════════════════
+//  GAME ENGINE
+// ══════════════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let gameRunning = false;
+let score = 0, lives = 3, level = 1;
+let shipX, shipY, shipVX = 0;
+let lasers = [], asteroids = [], particles = [], explosions = [];
+let spawnTimer = 0, scoreTimer = 0, levelTimer = 0;
+let animId;
+
+const SHIP_SPEED = 5;
+const LASER_SPEED = 11;
+const BASE_AST_SPEED = 2.2;
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  sfCanvas.width = window.innerWidth;
+  sfCanvas.height = window.innerHeight;
+}
+
+function initGame() {
+  resizeCanvas();
+  shipX = canvas.width / 2;
+  shipY = canvas.height * 0.80;
+  shipVX = 0;
+  lasers = []; asteroids = []; particles = []; explosions = [];
+  score = 0; lives = 3; level = 1;
+  spawnTimer = 0; scoreTimer = 0; levelTimer = 0;
+  updateLives();
+  updateScore();
+}
+
+// ── Ship drawing ──
+function drawShip(x, y, isFocused) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Engine glow
+  const engGlow = focused ? 18 : 8;
+  const grad = ctx.createRadialGradient(0, 22, 0, 0, 22, engGlow);
+  grad.addColorStop(0, isFocused ? 'rgba(127,255,0,0.9)' : 'rgba(0,140,255,0.8)');
+  grad.addColorStop(1, 'transparent');
+  ctx.fillStyle = grad;
+  ctx.fillRect(-engGlow, 12, engGlow * 2, engGlow + 10);
+
+  // Thruster flame
+  ctx.beginPath();
+  ctx.moveTo(-7, 20); ctx.lineTo(0, 20 + (isFocused ? 28 : 18)); ctx.lineTo(7, 20);
+  ctx.fillStyle = isFocused ? 'rgba(127,255,0,0.7)' : 'rgba(0,150,255,0.6)';
+  ctx.fill();
+
+  // Body
+  ctx.beginPath();
+  ctx.moveTo(0, -26); ctx.lineTo(14, 20); ctx.lineTo(7, 14); ctx.lineTo(-7, 14); ctx.lineTo(-14, 20);
+  ctx.closePath();
+  ctx.fillStyle = '#0d1f3c';
+  ctx.fill();
+  ctx.strokeStyle = isFocused ? '#7fff00' : '#00c8ff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.shadowColor = isFocused ? '#7fff00' : '#00c8ff';
+  ctx.shadowBlur = isFocused ? 20 : 8;
+
+  // Cockpit
+  ctx.beginPath();
+  ctx.ellipse(0, -8, 5, 8, 0, 0, Math.PI * 2);
+  ctx.fillStyle = isFocused ? 'rgba(127,255,0,0.6)' : 'rgba(0,200,255,0.5)';
+  ctx.fill();
+
+  // Wings
+  ctx.beginPath();
+  ctx.moveTo(-14, 20); ctx.lineTo(-22, 28); ctx.lineTo(-8, 12);
+  ctx.moveTo(14, 20); ctx.lineTo(22, 28); ctx.lineTo(8, 12);
+  ctx.fillStyle = '#1a3a6a';
+  ctx.fill();
+  ctx.strokeStyle = isFocused ? '#7fff00' : '#00c8ff';
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// ── Asteroid drawing ──
+function drawAsteroid(ast) {
+  ctx.save();
+  ctx.translate(ast.x, ast.y);
+  ctx.rotate(ast.rot);
+  ctx.beginPath();
+  for (let i = 0; i < ast.pts; i++) {
+    const ang = (i / ast.pts) * Math.PI * 2;
+    const r = ast.r * ast.offsets[i];
+    const px = Math.cos(ang) * r, py = Math.sin(ang) * r;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#1a2240';
+  ctx.fill();
+  ctx.strokeStyle = ast.hit ? '#ff4d6a' : 'rgba(100,160,255,0.5)';
+  ctx.lineWidth = ast.hit ? 2.5 : 1.5;
+  ctx.stroke();
+  ctx.restore();
+  ast.rot += ast.rotSpeed;
+}
+
+// ── Laser drawing ──
+function drawLaser(l) {
+  ctx.save();
+  ctx.strokeStyle = '#00ffcc';
+  ctx.shadowColor = '#00ffcc';
+  ctx.shadowBlur = 12;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(l.x, l.y);
+  ctx.lineTo(l.x, l.y + 20);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ── Particles ──
+function spawnParticles(x, y, color, count = 20) {
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = Math.random() * 4 + 1;
+    particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+      r: Math.random() * 3 + 1, life: 1, decay: Math.random() * 0.04 + 0.02, color });
+  }
+}
+
+function makeAsteroid() {
+  const r = Math.random() * 28 + 18;
+  const pts = Math.floor(Math.random() * 5 + 7);
+  const offsets = Array.from({length: pts}, () => 0.7 + Math.random() * 0.3);
+  return {
+    x: Math.random() * (canvas.width - 80) + 40,
+    y: -r - 10,
+    r, pts, offsets,
+    vy: BASE_AST_SPEED + (level - 1) * 0.35 + Math.random() * 1.5,
+    vx: (Math.random() - 0.5) * 1.2,
+    rot: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 0.03,
+    hit: false, hp: r > 35 ? 2 : 1
+  };
+}
+
+let laserCooldown = 0;
+
+function gameLoop() {
+  if (!gameRunning) return;
+  getKeyboardInput();
+
+  // Clear
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawStars(focused ? 2.5 : 1.4);
+
+  // ── Ship movement ──
+  const targetVX = moveLeft ? -SHIP_SPEED : moveRight ? SHIP_SPEED : 0;
+  shipVX += (targetVX - shipVX) * 0.18;
+  shipX = Math.max(24, Math.min(canvas.width - 24, shipX + shipVX));
+
+  // ── Lasers ──
+  laserCooldown--;
+  if (focused && laserCooldown <= 0) {
+    lasers.push({ x: shipX - 5, y: shipY - 26 });
+    lasers.push({ x: shipX + 5, y: shipY - 26 });
+    laserCooldown = 10;
+    // Flash
+    const fl = document.getElementById('laserFlash');
+    fl.style.opacity = '1';
+    setTimeout(() => fl.style.opacity = '0', 50);
+  }
+
+  // Update lasers
+  lasers = lasers.filter(l => l.y > -20);
+  for (const l of lasers) { l.y -= LASER_SPEED; drawLaser(l); }
+
+  // ── Asteroids ──
+  spawnTimer--;
+  const spawnRate = Math.max(30, 90 - level * 8);
+  if (spawnTimer <= 0) {
+    asteroids.push(makeAsteroid());
+    if (level > 3) asteroids.push(makeAsteroid()); // dual spawn at higher levels
+    spawnTimer = spawnRate + Math.random() * 30;
+  }
+
+  for (let ai = asteroids.length - 1; ai >= 0; ai--) {
+    const a = asteroids[ai];
+    a.x += a.vx; a.y += a.vy;
+    drawAsteroid(a);
+
+    // Laser collision
+    for (let li = lasers.length - 1; li >= 0; li--) {
+      const l = lasers[li];
+      const dx = l.x - a.x, dy = l.y - a.y;
+      if (Math.sqrt(dx*dx + dy*dy) < a.r) {
+        a.hp--;
+        a.hit = true;
+        setTimeout(() => { if(a) a.hit = false; }, 100);
+        lasers.splice(li, 1);
+        if (a.hp <= 0) {
+          spawnParticles(a.x, a.y, '#00ffcc', 25);
+          score += Math.floor(a.r * level);
+          updateScore();
+          asteroids.splice(ai, 1);
+        }
+        break;
+      }
+    }
+
+    // Off screen
+    if (a.y > canvas.height + 60) { asteroids.splice(ai, 1); continue; }
+
+    // Ship collision
+    const dx = a.x - shipX, dy = a.y - shipY;
+    if (Math.sqrt(dx*dx + dy*dy) < a.r + 18) {
+      spawnParticles(a.x, a.y, '#ff4d6a', 35);
+      asteroids.splice(ai, 1);
+      lives--;
+      updateLives();
+      if (lives <= 0) { endGame(); return; }
+    }
+  }
+
+  // ── Particles ──
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vy += 0.06;
+    p.life -= p.decay;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // ── Draw ship ──
+  drawShip(shipX, shipY, focused);
+
+  // ── Score / Level ──
+  scoreTimer++;
+  if (scoreTimer >= 60) {
+    score += level;
+    scoreTimer = 0;
+    updateScore();
+  }
+
+  levelTimer++;
+  if (levelTimer >= 1800) { // every 30 seconds
+    level++;
+    levelTimer = 0;
+    showNotify(`LEVEL ${level}`);
+  }
+
+  // ── HUD updates ──
+  updateSignalHUD();
+
+  animId = requestAnimationFrame(gameLoop);
+}
+
+function updateSignalHUD() {
+  // Beta %
+  const pct = bleConnected ? betaPower : (focused ? Math.floor(Math.random() * 10 + betaThreshold) : Math.floor(Math.random() * (betaThreshold - 2)));
+  document.getElementById('betaPct').textContent = pct + '%';
+  document.getElementById('betaPct').className = 'hud-value' + (focused ? ' ok' : '');
+  document.getElementById('focusFill').style.width = Math.min(100, pct / 40 * 100) + '%';
+
+  // EMG bars
+  const lNorm = bleConnected ? Math.min(1, emgEnvL / (emgThreshL * 2)) : (moveLeft ? Math.random() * 0.4 + 0.6 : Math.random() * 0.15);
+  const rNorm = bleConnected ? Math.min(1, emgEnvR / (emgThreshR * 2)) : (moveRight ? Math.random() * 0.4 + 0.6 : Math.random() * 0.15);
+
+  for (let i = 0; i < 3; i++) {
+    const h = Math.max(4, Math.round(lNorm * 28 * (0.7 + Math.random() * 0.3)));
+    document.getElementById(`bar${i}`).style.height = h + 'px';
+  }
+  for (let i = 3; i < 6; i++) {
+    const h = Math.max(4, Math.round(rNorm * 28 * (0.7 + Math.random() * 0.3)));
+    document.getElementById(`bar${i}`).style.height = h + 'px';
+  }
+
+  document.getElementById('leftLabel').textContent = `L: ${bleConnected ? Math.round(emgEnvL) : (moveLeft ? 'FLEX' : '--')}`;
+  document.getElementById('rightLabel').textContent = `R: ${bleConnected ? Math.round(emgEnvR) : (moveRight ? 'FLEX' : '--')}`;
+}
+
+function updateScore() {
+  document.getElementById('scoreVal').textContent = score.toLocaleString();
+}
+
+function updateLives() {
+  const wrap = document.getElementById('livesWrap');
+  wrap.innerHTML = '';
+  for (let i = 0; i < 3; i++) {
+    const d = document.createElement('div');
+    d.className = 'life-dot' + (i >= lives ? ' lost' : '');
+    wrap.appendChild(d);
+  }
+}
+
+function showNotify(msg) {
+  const el = document.getElementById('notify');
+  el.textContent = msg;
+  el.style.opacity = '1';
+  setTimeout(() => el.style.opacity = '0', 1800);
+}
+
+// ══════════════════════════════════════════════
+//  SCREEN MANAGEMENT
+// ══════════════════════════════════════════════
+function startGame() {
+  document.getElementById('landingScreen').classList.add('hidden');
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  initGame();
+  gameRunning = true;
+
+  if (bleConnected && controlChar) {
+    controlChar.writeValue(new Uint8Array([0x01])).catch(() => {});
+  }
+
+  gameLoop();
+}
+
+function endGame() {
+  gameRunning = false;
+  cancelAnimationFrame(animId);
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('finalScore').textContent = score.toLocaleString();
+  document.getElementById('gameOverScreen').classList.remove('hidden');
+  drawStars(0.5);
+}
+
+function restartGame() {
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  startGame();
+}
+
+function showLanding() {
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  document.getElementById('landingScreen').classList.remove('hidden');
+  drawStars(0.4);
+}
+
+// ══════════════════════════════════════════════
+//  SLIDER WIRING
+// ══════════════════════════════════════════════
+function wireSliders() {
+  const bt = document.getElementById('betaThresh');
+  const btv = document.getElementById('betaThreshVal');
+  bt.addEventListener('input', () => { betaThreshold = +bt.value; btv.textContent = bt.value + '%'; });
+
+  const el = document.getElementById('emgLThresh');
+  const elv = document.getElementById('emgLVal');
+  el.addEventListener('input', () => { emgThreshL = +el.value; elv.textContent = el.value; });
+
+  const er = document.getElementById('emgRThresh');
+  const erv = document.getElementById('emgRVal');
+  er.addEventListener('input', () => { emgThreshR = +er.value; erv.textContent = er.value; });
+}
+
+// ══════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════
+window.addEventListener('resize', resizeCanvas);
+initStars();
+wireSliders();
+
+// Animate starfield on landing
+(function landingAnim() {
+  if (gameRunning) return;
+  drawStars(0.5);
+  requestAnimationFrame(landingAnim);
+})();
+</script>
+</body>
+</html>
